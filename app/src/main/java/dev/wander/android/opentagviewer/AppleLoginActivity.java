@@ -1021,7 +1021,10 @@ public class AppleLoginActivity extends AppCompatActivity {
         this.testAndSaveAnisetteUrl(currentAnisetteServerSelection);
 
         if (setupStatus == SETUP_STATUS.NO_SERVER_CONFIGURED
-                || setupStatus == SETUP_STATUS.NEEDS_COREADI) {
+                || setupStatus == SETUP_STATUS.NEEDS_COREADI
+                || setupStatus == SETUP_STATUS.UNSUPPORTED_ABI) {
+            // The unsupported-ABI reason is drawn by applyLoginAnisetteFallback above; a server
+            // cannot fix it, so this step must not move on to asking for one.
             this.setCurrentStepText(R.string.welcome, direction);
         } else {
             this.setCurrentStepText(R.string.choose_your_server, direction);
@@ -1391,6 +1394,9 @@ public class AppleLoginActivity extends AppCompatActivity {
                     if (status.needsCoreAdi()) {
                         return Observable.just(SETUP_STATUS.NEEDS_COREADI);
                     }
+                    if (status.state() == AnisetteStatus.State.UNSUPPORTED_ABI) {
+                        return Observable.just(SETUP_STATUS.UNSUPPORTED_ABI);
+                    }
                     return this.getAnisetteServerSetupStatus();
                 });
     }
@@ -1624,6 +1630,8 @@ public class AppleLoginActivity extends AppCompatActivity {
         SERVER_UNAVAILABLE,
         /** The emulated Mac has no CoreADI. Stops on this step, with the file offered. */
         NEEDS_COREADI,
+        /** A 32-bit build: no emulator, and no server can stand in for it. Stops here too. */
+        UNSUPPORTED_ABI,
         OK;
     }
 }

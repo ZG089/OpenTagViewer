@@ -331,16 +331,19 @@ public class SharedMainSettingsManager {
         }
 
         final AnisetteStatus.State state = status.state();
-        final boolean signInNeedsAServer = forceShow
+        // A 32-bit build has no emulator to fix, and a server signs in only to fail every
+        // report fetch (AGENTS.md rule 25). Do not offer one as the way out.
+        final boolean unsupportedAbi = state == AnisetteStatus.State.UNSUPPORTED_ABI;
+        final boolean signInNeedsAServer = !unsupportedAbi && (forceShow
                 || (state != AnisetteStatus.State.READY
-                        && state != AnisetteStatus.State.CHECKING);
+                        && state != AnisetteStatus.State.CHECKING));
 
         remoteSection.setVisibility(signInNeedsAServer ? VISIBLE : GONE);
 
         // Only explained when it appeared unbidden. PENDING means nothing has been tried yet,
         // so there is nothing to explain either - and a device forced here by a refused sign-in
         // did not fail locally, so there is nothing to blame it for.
-        final boolean explain = signInNeedsAServer
+        final boolean explain = (signInNeedsAServer || unsupportedAbi)
                 && !remoteWasChosen
                 && !forceShow
                 && state != AnisetteStatus.State.PENDING;
@@ -360,11 +363,17 @@ public class SharedMainSettingsManager {
             // Not for CoreADI: that explanation is inside its own card, with the file's buttons.
             reason.setVisibility(explain && !needsCoreAdi ? VISIBLE : GONE);
             if (reason instanceof TextView) {
-                ((TextView) reason).setText(crashes
-                        ? R.string.anisette_login_crashes_here
-                        : needsCoreAdi
-                        ? R.string.anisette_login_needs_coreadi
-                        : R.string.anisette_login_needs_server);
+                if (unsupportedAbi) {
+                    // The source's own sentence, already written for an agent or a person: this
+                    // is a build limitation, not a network failure with a possible workaround.
+                    ((TextView) reason).setText(status.detail());
+                } else {
+                    ((TextView) reason).setText(crashes
+                            ? R.string.anisette_login_crashes_here
+                            : needsCoreAdi
+                            ? R.string.anisette_login_needs_coreadi
+                            : R.string.anisette_login_needs_server);
+                }
             }
         }
 

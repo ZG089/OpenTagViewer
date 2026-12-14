@@ -2,6 +2,7 @@ package dev.wander.android.opentagviewer.anisette;
 
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.os.Build;
 import android.util.Log;
 
 import dev.wander.android.opentagviewer.BuildConfig;
@@ -81,6 +82,15 @@ public final class EmulatedMacAnisette implements AnisetteSource {
      * on it to offer supplying the file by hand, which is the one thing that helps then.
      */
     public static final String NO_COREADI_REASON = "Apple's macOS CoreADI could not be fetched";
+
+    /**
+     * A 32-bit build has no {@code libmacadi.so}: Unicorn cannot run the x86_64 CoreADI on a
+     * 32-bit host, so CMake leaves it out (AGENTS.md rule 25). {@link AnisetteStatus} gives this
+     * its own state because supplying CoreADI by hand cannot help here, and a remote server
+     * would sign in and then fail every report fetch.
+     */
+    public static final String ARM32_UNSUPPORTED_REASON =
+            "this 32-bit build cannot run the emulated Mac: x86_64 emulation needs a 64-bit host";
 
     private static final String LIBRARY_NAME = "CoreADI-4.19-x86_64";
 
@@ -249,6 +259,14 @@ public final class EmulatedMacAnisette implements AnisetteSource {
     @Override
     public boolean ensureReady() {
         synchronized (this.shared.lock) {
+            // Checked before anything is downloaded or provisioned: no 64-bit emulator exists in
+            // this APK, so there is nothing to get ready. A null array is the JVM test double -
+            // android.jar's Build fields return defaults there (AGENTS.md rule 13).
+            final String[] abis = Build.SUPPORTED_ABIS;
+            if (abis != null && abis.length > 0 && "armeabi-v7a".equals(abis[0])) {
+                this.unavailableReason = ARM32_UNSUPPORTED_REASON;
+                return false;
+            }
             if (this.shared.adi != null) {
                 if (!this.shared.adi.isGone()) {
                     return true;

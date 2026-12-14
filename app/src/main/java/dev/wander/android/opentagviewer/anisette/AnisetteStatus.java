@@ -44,6 +44,14 @@ public final class AnisetteStatus {
          */
         NEEDS_COREADI,
         /**
+         * A 32-bit APK has no emulated Mac: its x86_64 emulator cannot run on a 32-bit host.
+         *
+         * <p>Its own state because neither way out helps. Supplying CoreADI cannot add the
+         * missing emulator, and a remote server signs in but gets no Find My token since
+         * Apple's 2026-10-12 change, so every report fetch would answer 401.
+         */
+        UNSUPPORTED_ABI,
+        /**
          * Apple's library kills the process that loads it, on this device (issue #232).
          *
          * <p>The only state that asks for a report. Nothing the user can change fixes it, and the
@@ -90,6 +98,9 @@ public final class AnisetteStatus {
                 || reason.contains(EmulatedMacAnisette.CRASHES_HERE_REASON))) {
             return new AnisetteStatus(State.CRASHES_HERE, reason);
         }
+        if (reason != null && reason.contains(EmulatedMacAnisette.ARM32_UNSUPPORTED_REASON)) {
+            return new AnisetteStatus(State.UNSUPPORTED_ABI, reason);
+        }
         if (reason != null && reason.contains(EmulatedMacAnisette.NO_COREADI_REASON)) {
             return new AnisetteStatus(State.NEEDS_COREADI, reason);
         }
@@ -126,6 +137,7 @@ public final class AnisetteStatus {
         return this.state == State.UNAVAILABLE
                 || this.state == State.APPLE_CHANGED
                 || this.state == State.NEEDS_COREADI
+                || this.state == State.UNSUPPORTED_ABI
                 || this.state == State.CRASHES_HERE;
     }
 
