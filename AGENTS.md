@@ -883,6 +883,27 @@ the row (`moveToFirst()`), and do the same for any `PRAGMA` run for its effect.
 `auto_vacuum` on it is always 0. `CompactingAfterDeletingHistoryTest` reads the files byte for byte
 for text only the deleted rows carried, and both of its tests fail with the cursor left unread.
 
+### 25. `armeabi-v7a` is a debug-only target, and a build is not support
+
+A 32-bit APK can be produced with `-PotvAbi=armeabi-v7a`. It is not a portable version of the
+app, and nothing about a green build changes that:
+
+- **Chaquopy dropped the 32-bit ABIs on Python 3.12** (changelog 15.0.1). The opt-in target
+  switches the app to 3.11, which the build machine must have on `PATH`; the default build and
+  every release stay on 3.12.
+- **The emulated Mac cannot run there.** CoreADI is x86_64, and Unicorn cannot run a 64-bit guest
+  on a 32-bit host. CMake omits `libmacadi.so` for this ABI rather than shipping an emulator that
+  cannot start. `EmulatedMacAnisette` says so before downloading anything, and `AnisetteStatus`
+  gives it a state of its own.
+- **A server is not the way out.** Since 2026-10-12 a server signs in but gets no Find My token,
+  so every report fetch answers 401. That is why the 32-bit sign-in screen stops with the reason
+  instead of offering one, and why this target is never a release: rule 21's Mac is the only
+  machine that can fetch, and it does not exist in a 32-bit APK.
+
+`build-armeabi-v7a.yml` builds the artifact and checks its libraries; it says the build works,
+not that Find My works on a 32-bit phone. Do not describe this as `armeabi-v7a` support. Local
+import and browsing are unaffected; sign-in and report fetches are not available.
+
 ---
 
 ## Building and testing

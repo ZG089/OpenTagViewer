@@ -304,6 +304,29 @@ anybody owns, with a green build log. An unrecognised ABI fails the build too, r
 producing an APK with no native libraries that installs fine and dies at the first Chaquopy
 call.
 
+### The armeabi-v7a debug build
+
+A 32-bit APK can be built, but it is **not the app the releases ship**, and it cannot do what
+the 64-bit app does. Two independent walls:
+
+- Chaquopy stopped shipping 32-bit ABIs on Python 3.12 (changelog 15.0.1). This build switches
+  the app's interpreter to 3.11; the build machine must have Python 3.11 on `PATH`.
+- Apple's macOS CoreADI is x86_64, and Unicorn cannot run a 64-bit guest on a 32-bit host.
+  CMake therefore leaves `libmacadi.so` out, and the app reports `UNSUPPORTED_ABI` instead of
+  trying to sign in. A remote Anisette server is not a workaround: since 2026-10-12 it gets no
+  Find My token, so every report fetch would answer 401.
+
+```bash
+python3.11 -m venv .venv && .venv/bin/python -m pip install -r app/src/test/python/requirements.txt
+PATH="$PWD/.venv/bin:$PATH" ./gradlew :app:assembleDebug -PotvAbi=armeabi-v7a
+```
+
+The APK lands in `app/build/outputs/apk/debug/` alongside the usual debug output. It installs
+and runs on a 32-bit device, but sign-in stops with the reason above; importing and browsing
+locally is unaffected. `build-armeabi-v7a.yml` builds and checks the same artifact in CI, on a
+runner with Python 3.11. No release should be built from this target — `assembleRelease` refuses
+`otvAbi` (rule 25).
+
 ### Android instrumented tests
 
 Gradle provisions the emulator, runs the tests and tears it down — nothing needs to be
@@ -972,6 +995,7 @@ run regardless: each AES entry carries a fresh random salt.
 | `static-checks.yml` | `app/**`, `scripts/**` changes | Translation check, pyright, tooling tests, Java import check. Seconds, no Android |
 | `build-debug.yml` | Android build inputs change | Instrumented tests on an emulator, JVM tests, Chaquopy bridge tests, debug APK. Also publishes the generated Room schemas as `room-schemas`, so a version bump made without an Android toolchain can still commit the JSON rule 1 requires |
 | `build-release.yml` | on release | Translation check, JVM tests, Chaquopy bridge tests and an unsigned release APK in one job; signing in a second job that alone holds the key; attaching it to the release in a third |
+| `build-armeabi-v7a.yml` | push/PR on `port/armeabi-v7a`, or by hand | Builds a single-ABI debug APK with Python 3.11 (32-bit ABIs were dropped on 3.12), checks the APK contains only 32-bit libraries and no `libmacadi.so`, and uploads it. Debug-only: no server can stand in for the missing emulator (rule 25) |
 | `macos-scripts-python.yml` | `python/**` or its own changes, or by hand | Exporter and shared-package tests across Python 3.10–3.13 on macOS 15, and 3.13 on Ubuntu under Xvfb |
 | `macos-exporter-python.yml` | on release | Tag/version check, exporter tests, and the PyInstaller build for macOS (both architectures), Windows and Linux |
 | `exporter-build-check.yml` | PR and push to `main`, `python/**` | Builds the Windows binary, starts it, and runs the emulated Mac's engine from inside it (`--run-emulated-mac … info`, which sends Apple nothing but the library download). The release workflow above only runs on `release: published`, so without this a broken bundle is first run by whoever downloads it |
