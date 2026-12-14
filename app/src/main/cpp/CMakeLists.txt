@@ -54,8 +54,16 @@ add_apple_stub(mediaplatform)
 # keeping it separate means it is only loaded when the emulated Mac is actually used.
 # --------------------------------------------------------------------------------------------
 
-include("${CMAKE_CURRENT_SOURCE_DIR}/macadi/MacAdi.cmake")
+# QEMU/Unicorn cannot run a 64-bit guest on a 32-bit host: the emulated Mac needs an x86_64
+# CoreADI, so armeabi-v7a builds have no libmacadi.so at all. Building it there would fail in the
+# Unicorn configure step, and shipping a broken emulator would be worse than admitting it is
+# absent. The Java side reports this as an unsupported ABI (AGENTS.md rule 25).
+if(NOT ANDROID_ABI STREQUAL "armeabi-v7a")
+    include("${CMAKE_CURRENT_SOURCE_DIR}/macadi/MacAdi.cmake")
 
-add_library(macadi SHARED macadi/jni.cpp)
-target_compile_options(macadi PRIVATE -fexceptions)
-target_link_libraries(macadi PRIVATE macadi_core log)
+    add_library(macadi SHARED macadi/jni.cpp)
+    target_compile_options(macadi PRIVATE -fexceptions)
+    target_link_libraries(macadi PRIVATE macadi_core log)
+else()
+    message(STATUS "Skipping libmacadi.so: x86_64 emulation needs a 64-bit host")
+endif()
