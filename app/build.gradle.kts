@@ -28,7 +28,19 @@ secrets {
 val supportedAbis = listOf("arm64-v8a", "x86_64")
 
 /**
- * `-PotvAbi=x86_64` to build one ABI instead of both. Null when nobody asked.
+ * 32-bit ARM is an opt-in debug target, not part of `supportedAbis`: the native Anisette stack
+ * (Apple's Android libraries and the x86_64 emulator behind `libmacadi.so`) only exists for
+ * 64-bit ABIs, so a release must never silently start shipping a 32-bit APK that cannot reach
+ * Find My. See AGENTS.md rule 25.
+ */
+val arm32Abis = listOf("armeabi-v7a")
+
+/** Every ABI this build knows how to produce, whether by default or on request. */
+val buildableAbis = supportedAbis + arm32Abis
+
+/**
+ * `-PotvAbi=x86_64` or `-PotvAbi=armeabi-v7a` to build one ABI instead of the default two.
+ * Null when nobody asked.
  *
  * Validated here rather than passed through: a typo would otherwise produce an APK with no
  * native libraries at all, which installs perfectly happily and then dies at the first Chaquopy
@@ -39,8 +51,15 @@ val requestedAbis: List<String>? = providers.gradleProperty("otvAbi").orNull
     ?.map { it.trim() }
     ?.filter { it.isNotEmpty() }
     ?.onEach { abi ->
-        require(abi in supportedAbis) { "-PotvAbi=$abi is not one of $supportedAbis" }
+        require(abi in buildableAbis) { "-PotvAbi=$abi is not one of $buildableAbis" }
     }
+
+/**
+ * Chaquopy dropped the 32-bit ABIs on Python 3.12 (changelog 15.0.1: "the 32-bit ABIs
+ * armeabi-v7a and x86 will no longer be supported on Python 3.12 and later"). The 32-bit debug
+ * target therefore runs 3.11; the default build stays on 3.12 so the shipped app is unchanged.
+ */
+val appPythonVersion = if (requestedAbis?.any { it in arm32Abis } == true) "3.11" else "3.12"
 
 // **A release must never be built with otvAbi set.**
 //
@@ -129,9 +148,10 @@ android {
             // needs space for the new APK while the old one is still installed, so the real
             // cost is roughly double.
             //
-            // `-PotvAbi=x86_64` builds just the one. Opt-in, so CI, releases and anybody who
-            // does not know about it get both, unchanged - a default that silently shipped one
-            // ABI would produce a release that installs on nothing.
+            // `-PotvAbi=x86_64` or `-PotvAbi=armeabi-v7a` builds just the one. Opt-in, so CI,
+            // releases and anybody who does not know about it get both, unchanged - a default
+            // that silently shipped one ABI would produce a release that installs on nothing.
+            // The 32-bit one is only ever built as a debug APK: see arm32Abis above.
             abiFilters += requestedAbis ?: supportedAbis
         }
         externalNativeBuild {
@@ -438,7 +458,8 @@ val updateContributors by tasks.registering(Exec::class) {
 
 chaquopy {
     defaultConfig {
-        version = "3.12"
+        // One interpreter per build: 3.11 only when the opt-in 32-bit ABI was requested.
+        version = appPythonVersion
         pip {
             // SEE: https://chaquo.com/chaquopy/doc/current/android.html#android-requirements
             install(unicornStubWheel.get().asFile.absolutePath)
