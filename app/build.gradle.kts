@@ -61,6 +61,13 @@ val requestedAbis: List<String>? = providers.gradleProperty("otvAbi").orNull
  */
 val appPythonVersion = if (requestedAbis?.any { it in arm32Abis } == true) "3.11" else "3.12"
 
+/**
+ * Whether this APK contains libmacadi.so. Derived from the build, not from
+ * Build.SUPPORTED_ABIS: a 32-bit-only APK installed on a 64-bit phone still runs as a 32-bit
+ * process and does not get a 64-bit emulator, but the device reports 64-bit ABIs first.
+ */
+val hasEmulatedMac = requestedAbis?.none { it in arm32Abis } ?: true
+
 // **A release must never be built with otvAbi set.**
 //
 // `providers.gradleProperty` reads gradle.properties as well as -P, including the one in
@@ -122,6 +129,10 @@ android {
         // and its versionName is exactly right, so there is nothing a commit would add; the
         // field exists in both variants so code reading it compiles in both.
         buildConfigField("String", "BUILD_COMMIT", "null")
+
+        // Tells the Anisette code whether this APK actually has the x86_64 emulator, so a
+        // 32-bit process on a 64-bit phone is not talked into trying to load a missing library.
+        buildConfigField("boolean", "HAS_EMULATED_MAC", hasEmulatedMac.toString())
 
         // Grants the app's runtime permissions before the first test - see the class, which
         // explains why an ungranted one hangs the suite rather than failing a test.

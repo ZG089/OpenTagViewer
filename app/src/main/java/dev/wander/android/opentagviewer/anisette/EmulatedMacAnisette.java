@@ -2,7 +2,6 @@ package dev.wander.android.opentagviewer.anisette;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.os.Build;
 import android.util.Log;
 
 import dev.wander.android.opentagviewer.BuildConfig;
@@ -259,11 +258,11 @@ public final class EmulatedMacAnisette implements AnisetteSource {
     @Override
     public boolean ensureReady() {
         synchronized (this.shared.lock) {
-            // Checked before anything is downloaded or provisioned: no 64-bit emulator exists in
-            // this APK, so there is nothing to get ready. A null array is the JVM test double -
-            // android.jar's Build fields return defaults there (AGENTS.md rule 13).
-            final String[] abis = Build.SUPPORTED_ABIS;
-            if (abis != null && abis.length > 0 && "armeabi-v7a".equals(abis[0])) {
+            // Checked before anything is downloaded or provisioned: no 64-bit emulator exists
+            // in this APK, so there is nothing to get ready. A build-time flag rather than
+            // Build.SUPPORTED_ABIS, which describes the phone, not the process: a 32-bit APK on
+            // a 64-bit phone still has no libmacadi.so.
+            if (!BuildConfig.HAS_EMULATED_MAC) {
                 this.unavailableReason = ARM32_UNSUPPORTED_REASON;
                 return false;
             }
